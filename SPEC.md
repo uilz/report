@@ -108,6 +108,9 @@ robots.txt      # Disallow: /
 9. **元信息**：`<meta name="robots" content="noindex,nofollow">`；移动端响应式。
 10. **每次打开重建 iframe**：曾隐藏后才收到首个文档的复用 iframe 会丢弃后续 `srcdoc` 导航（报告渲染空白），故每次 `openReport` 新建 iframe 再赋 `srcdoc`。
 11. **沉浸阅读**：报告视图提供放大/缩小切换（`html.immerse` 隐藏外壳、报告铺满视口，仅留右上角「缩小」；Esc 退出）；主题偏好独立于锁定，不被清除。
+12. **文件操作（右上角）**：报告加载并校验成功后，`report-head` 右上角提供「新标签页打开」与「下载」；加载中/失败/锁定后隐藏，窄屏仅显示图标（`aria-label`/`title` 保留名称）。
+    - **新标签页打开**：`md/html/text` 在新标签页写入仅含静态外壳的空白文档，报告仍只经 `iframe[srcdoc]` + `sandbox="allow-scripts allow-popups"`（不透明源，无 `allow-same-origin`）渲染，继承外壳的基础 URL 与 CSP；**禁止**将报告原文作为顶层 `blob:`/`data:` 文档打开，否则脚本会继承应用源并读取缓存的 MK。`pdf` 以 `application/pdf` blob 交浏览器原生查看器（不执行报告脚本）。`office` 为二进制原件，浏览器不可安全预览，仅提供下载。
+    - **下载原件**：按解密并校验后的原始字节下载，不重新编码；文件名取 `entry.path` 的基名（去控制字符/前导点），`office` 保持原格式；对象 URL 用后回收。PDF/Office 的旧分散按钮统一收敛到右上角。
 
 ## 5. CLI 规范（Python3，stdlib + `cryptography` + `argon2-cffi`）
 
@@ -196,6 +199,7 @@ robots.txt      # Disallow: /
 
 ## 11. 变更日志
 
+- **v1.1.3**（SPA 文件操作）：报告视图右上角统一新增「新标签页打开」与「下载」；HTML/Markdown/纯文本的新标签页使用静态外壳 + 沙箱 `srcdoc`（保持不透明源，不把明文作为同源顶层文档执行），Markdown 公式样式沿用本地 `vendor/katex`；PDF 新标签页仍交原生查看器，Office 原件提供下载；旧 PDF 工具栏与 Office 面板中的重复按钮移除；窄屏下动作按钮图标化并把报告元信息收为单行省略。
 - **v1.1.2**（SPA 修复）：放宽 CSP 以放行报告自带的 `cdn.jsdelivr.net` KaTeX/字体/内联脚本（`srcdoc` 继承父 CSP）；亮暗主题切换 + 持久化；缓存主密钥自动进入的瞬态容错；报告沉浸式放大/缩小；**修复报告空白**——复用且曾隐藏的 iframe 会丢弃后续 `srcdoc` 导航，改为每次新建 iframe 挂载；顶栏下滑收起/上滑出现；报告视图铺满到底并移除页脚与内容框；标签页重新获得焦点/可见时自动重取清单（新报告无需手动刷新）；移动端：安全区内边距、输入 16px 防 iOS 缩放、放大按钮窄屏图标化、窄屏隐藏 sha、标题单行省略。
 - **v1.1.1**（实现落地）：`rekey` 命令（信封重加密）；`sync` 仅在逻辑内容变化时重写 `manifest.enc`、仅在 `changed` 时 push（幂等，防 cron 空提交）；CSP 增补 `'wasm-unsafe-eval'`（Argon2 WASM 必需）；主仓 `/md` 退役并加 `404.html` 跳转至 `/report/`。
 - **v1.1**：`id` 改 32 hex；blob 名含 rev；CK 随 rev 旋转 + AAD 绑定；SPA 校验 sha256；引入本地基线状态；同步改 fetch + 逻辑合并（弃 git merge manifest）；墓碑 bump rev；`--dry-run` 不动工作树；密码 NFC；Argon2 显式参数；CSP/沙箱/DOMPurify 顺序冻结；PBKDF2 分支字段补全；锁移 `~/.cache`；补残余风险。

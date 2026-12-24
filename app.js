@@ -11,6 +11,8 @@
  *   - Blob plaintext must match manifest.sha256 before anything is rendered.
  *   - Report HTML reaches the page only through iframe[srcdoc] inside
  *     sandbox="allow-scripts allow-popups" (never allow-same-origin, never the parent DOM).
+ *     "Open in new tab" uses the same sandbox: the report never runs as a
+ *     same-origin document in the new tab, and downloads are raw plaintext only.
  */
 
 (() => {
@@ -36,6 +38,12 @@
 
   const PDF_DPR_MAX = 2;
   const KIND_LABELS = { md: "MD", html: "HTML", pdf: "PDF", text: "TXT" };
+  const DOWNLOAD_MIME = {
+    md: "text/markdown;charset=utf-8",
+    html: "text/html;charset=utf-8",
+    pdf: "application/pdf",
+    text: "text/plain;charset=utf-8",
+  };
 
   // pdf.js renders in the parent document: the sandboxed iframe cannot load
   // vendor scripts, and Chromium blocks its native PDF plugin under sandbox.
@@ -77,17 +85,18 @@
     reportError: el("report-error"),
     reportErrorMsg: el("report-error-msg"),
     reportRetry: el("report-retry"),
+    reportNewTab: el("report-newtab"),
+    reportDownload: el("report-download"),
     reportExpand: el("report-expand"),
     reportCollapse: el("report-collapse"),
     pdfView: el("pdf-view"),
     pdfPages: el("pdf-pages"),
     pdfPagecount: el("pdf-pagecount"),
     pdfFit: el("pdf-fit"),
-    pdfOpen: el("pdf-open"),
     officeView: el("office-view"),
     officeName: el("office-name"),
     officeMeta: el("office-meta"),
-    officeDownload: el("office-download"),
+    officeActions: document.querySelector(".office-actions"),
     officePreview: el("office-preview"),
     topbarActions: document.querySelector(".topbar-actions"),
     reportHead: document.querySelector(".report-head"),
@@ -104,7 +113,7 @@
     activeId: null,
     keyDocPromise: null,
     enteredViaCache: false,
-    officeBytes: null,
+    active: null, // { entry, plain } of the decrypted report currently on screen
   };
   let openToken = 0;
   let manifestBusy = false;
@@ -119,8 +128,6 @@
     session: 0, // bumped on teardown so stale async renders stop appending
     fit: true,
     width: 0,
-    bytes: null,
-    urls: new Set(),
   };
 
   /* ---------------------------------------------------------------- errors */
@@ -655,16 +662,16 @@
     clearFrame();
     hidePdf();
     hideOffice();
+    state.active = null;
+    syncReportActions();
     frameScrollLast = 0;
   }
 
   function hideOffice() {
     nodes.officeView.hidden = true;
-    state.officeBytes = null;
   }
 
-  function showOffice(entry, bytes) {
-    state.officeBytes = bytes;
+  function showOffice(entry) {
     nodes.officeName.textContent = String(entry.path || entry.title || "文件").split("/").pop();
     nodes.officeMeta.textContent = metaLine(entry, false);
     const stem = String(entry.path || "").replace(/\.[^./]+$/, "");
@@ -672,22 +679,14 @@
       (r) => r && !r.deleted && r.kind === "pdf" && r.path === `${stem}.pdf`
     );
     if (sibling) {
+      nodes.officeActions.hidden = false;
       nodes.officePreview.hidden = false;
       nodes.officePreview.setAttribute("href", `#/${sibling.id}`);
     } else {
+      nodes.officeActions.hidden = true;
       nodes.officePreview.hidden = true;
       nodes.officePreview.removeAttribute("href");
     }
-    nodes.officeDownload.onclick = () => {
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = String(entry.path || "file").split("/").pop();
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-    };
     nodes.officeView.hidden = false;
   }
 
@@ -721,6 +720,87 @@
     nodes.reportMeta.textContent = entry ? metaLine(entry, !narrow) : "";
   }
 
+  function syncReportActions() {
+    const active = state.active;
+    const canPreview = !!active && active.entry.kind !== "office";
+    nodes.reportNewTab.hidden = !canPreview;
+    nodes.reportDownload.hidden = !active;
+  }
+
+  function fileNameFor(entry) {
+    const raw = String((entry && entry.path) || "").split(/[\\/]/).pop() || "";
+    const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, "").replace(/^\.+/, "").trim();
+    return cleaned || "report";
+  }
+
+  // Open a standalone view of the decrypted report. Script-bearing reports must
+  // never run as a top-level blob: that document would inherit the app origin
+  // and could read the cached master key. Instead the new tab holds only a
+  // static wrapper, and the report runs in a sandboxed srcdoc iframe (same
+  // opaque-origin boundary as the in-app reader). The blank document inherits
+  // the app's base URL and CSP, so relative vendor assets keep working.
+  function standaloneFrame(doc, title) {
+    const safeTitle = escapeHtml(title || "报告");
+    return [
+      "<!doctype html>",
+      '<html lang="zh-CN"><head><meta charset="utf-8">',
+      '<meta name="viewport" content="width=device-width, initial-scale=1">',
+      `<title>${safeTitle}</title>`,
+      "<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0d1116}" +
+        "iframe{display:block;width:100%;height:100%;border:0;background:#0d1116}</style>",
+      "</head><body>",
+      '<iframe sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" title="报告内容" srcdoc="',
+      escapeHtml(doc),
+      '"></iframe></body></html>',
+    ].join("");
+  }
+
+  function openInNewTab() {
+    const active = state.active;
+    if (!active) return;
+    const { entry, plain } = active;
+    if (entry.kind === "pdf") {
+      const url = URL.createObjectURL(new Blob([plain], { type: "application/pdf" }));
+      window.open(url, "_blank", "noopener");
+      window.setTimeout(() => URL.revokeObjectURL(url), 120000);
+      return;
+    }
+    if (entry.kind === "office") return;
+    let doc;
+    try {
+      doc = srcdocFor(entry, plain);
+    } catch (err) {
+      showReportError(describe(err), entry);
+      return;
+    }
+    const popup = window.open("", "_blank");
+    if (!popup) return;
+    popup.document.open();
+    popup.document.write(standaloneFrame(doc, entry.title));
+    popup.document.close();
+    try { popup.opener = null; } catch { /* already severed */ }
+  }
+
+  function downloadActive() {
+    const active = state.active;
+    if (!active) return;
+    const { entry, plain } = active;
+    const type = entry.kind === "office"
+      ? "application/octet-stream"
+      : DOWNLOAD_MIME[entry.kind] || "application/octet-stream";
+    const url = URL.createObjectURL(new Blob([plain], { type }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileNameFor(entry);
+    link.rel = "noopener";
+    link.hidden = true;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // Keep the blob alive long enough for slower disks / mobile downloads.
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
   function showReportError(message, entry) {
     showReportHead(entry);
     resetViews();
@@ -732,11 +812,6 @@
 
   /* -------------------------------------------------------------- pdf viewer */
 
-  function revokePdfUrls() {
-    pdfState.urls.forEach((url) => URL.revokeObjectURL(url));
-    pdfState.urls.clear();
-  }
-
   function destroyPdf() {
     pdfState.session += 1; // stale paint loops stop on their next page
     if (pdfState.render) {
@@ -747,14 +822,12 @@
     pdfState.task = null;
     pdfState.doc = null;
     pdfState.width = 0;
-    pdfState.bytes = null;
     if (task) {
       try {
         const done = task.destroy();
         if (done && typeof done.catch === "function") done.catch(() => {});
       } catch { /* already destroyed */ }
     }
-    revokePdfUrls();
   }
 
   function hidePdf() {
@@ -817,7 +890,6 @@
   async function renderPdf(plain, token) {
     if (!window.pdfjsLib) fail("internal", "pdf.js 未加载（vendor/pdfjs/pdf.min.js）");
     const session = pdfState.session;
-    pdfState.bytes = plain; // kept for the "open in new tab" blob URL
     const data = plain.slice(); // the worker takes ownership of this buffer
     let task;
     try {
@@ -832,7 +904,6 @@
     } catch (err) {
       if (session === pdfState.session) {
         pdfState.task = null;
-        pdfState.bytes = null;
       }
       fail("render", `PDF 解析失败：${describe(err)}`);
     }
@@ -881,6 +952,8 @@
     try {
       const plain = await loadBlob(state.mk, entry);
       if (token !== openToken) return;
+      state.active = { entry, plain };
+      syncReportActions();
       if (entry.kind === "pdf") {
         nodes.reportLoading.hidden = true;
         nodes.pdfView.hidden = false;
@@ -891,7 +964,7 @@
         return;
       }
       if (entry.kind === "office") {
-        showOffice(entry, plain);
+        showOffice(entry);
         nodes.reportLoading.hidden = true;
         nodes.reportTitle.focus({ preventScroll: true });
         return;
@@ -1237,12 +1310,8 @@
       void rerenderPdf();
     });
 
-    nodes.pdfOpen.addEventListener("click", () => {
-      if (!pdfState.bytes) return;
-      const url = URL.createObjectURL(new Blob([pdfState.bytes], { type: "application/pdf" }));
-      pdfState.urls.add(url);
-      window.open(url, "_blank", "noopener");
-    });
+    nodes.reportNewTab.addEventListener("click", openInNewTab);
+    nodes.reportDownload.addEventListener("click", downloadActive);
 
     nodes.listBannerRetry.addEventListener("click", retryManifest);
 

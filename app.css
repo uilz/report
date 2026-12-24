@@ -672,6 +672,21 @@ button, input { font: inherit; color: inherit; }
   overflow-wrap: anywhere;
 }
 
+.report-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.report-actions > [hidden] { display: none; }
+
+.report-act {
+  flex: none;
+  padding: 0 var(--s3);
+  white-space: nowrap;
+}
+
 .report-stage {
   position: relative;
   flex: 1;
@@ -846,6 +861,12 @@ button, input { font: inherit; color: inherit; }
   }
 }
 
+/* tablet / narrow desktop: file actions become icon-only (labels stay as tooltips) */
+@media (max-width: 52rem) {
+  .report-head .report-act { width: 2.375rem; padding: 0; }
+  .report-head .report-act span { display: none; }
+}
+
 /* ---------------------------------------------------------------- mobile */
 
 @media (max-width: 40rem) {
@@ -871,10 +892,17 @@ button, input { font: inherit; color: inherit; }
   .chip { padding: 0.1rem var(--s1); letter-spacing: 0.04em; }
   .pdf-toolbar { padding: var(--s2); }
   .pdf-pages { padding: var(--s2); gap: var(--s3); }
-  .report-head { gap: var(--s2); }
+  .report-head { gap: var(--s1); }
   html.viewing-report .report-head { padding: calc(var(--s2) + env(safe-area-inset-top)) max(var(--s3), env(safe-area-inset-right)) var(--s2) max(var(--s3), env(safe-area-inset-left)); }
   .report-title { font-size: var(--text-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .report-head .zoom-btn { padding: 0 0.7rem; }
+  .report-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .report-head .report-act { width: 2.5rem; }
+  .report-head .report-actions { gap: var(--s1); }
+  .report-head .back-btn { width: 2.5rem; padding: 0; }
+  .report-head .back-btn span { display: none; }
+  .report-head .lock-btn { width: 2.75rem; padding: 0; }
+  .report-head .lock-btn span { display: none; }
+  .report-head .zoom-btn { width: 2.25rem; padding: 0; justify-content: center; }
   .report-head .zoom-btn span { display: none; }
 
   .input, .search-input { font-size: 16px; }
@@ -1013,6 +1041,7 @@ html.viewing-report .report-head.is-hidden { transform: translateY(-100%); }
 .office-name { font-size: var(--text-lg); font-weight: 650; overflow-wrap: anywhere; }
 .office-meta { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-faint); }
 .office-actions { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: center; }
+.office-actions[hidden] { display: none; }
 .office-hint { font-size: var(--text-sm); color: var(--ink-dim); max-width: 30rem; }
 
 html.viewing-report .office-view,

@@ -49,7 +49,7 @@
         <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
       </svg>
     </button>
-    <button id="lock-btn" class="btn btn-ghost lock-btn" type="button" hidden>
+    <button id="lock-btn" class="btn btn-ghost lock-btn" type="button" aria-label="锁定" title="锁定" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <rect x="5" y="10.5" width="14" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>
         <path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -120,7 +120,7 @@
   <!-- 报告阅读 -->
   <section id="view-report" class="view view-report" hidden>
     <div class="report-head">
-      <a class="btn btn-ghost back-btn" href="#/">
+      <a class="btn btn-ghost back-btn" href="#/" aria-label="返回报告列表" title="返回列表">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
@@ -129,6 +129,20 @@
       <div class="report-heading">
         <h1 id="report-title" class="report-title" tabindex="-1">报告</h1>
         <p id="report-meta" class="report-meta"></p>
+      </div>
+      <div class="report-actions" role="group" aria-label="报告操作">
+        <button id="report-newtab" class="btn btn-ghost report-act" type="button" aria-label="新标签页打开" title="新标签页打开" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M14 4h6v6M20 4l-8.2 8.2M18.5 13.5V19a1 1 0 01-1 1H5a1 1 0 01-1-1V6.5a1 1 0 011-1h5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>新标签页打开</span>
+        </button>
+        <button id="report-download" class="btn btn-ghost report-act" type="button" aria-label="下载原件" title="下载原件" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>下载</span>
+        </button>
       </div>
       <button id="report-expand" class="btn btn-ghost zoom-btn" type="button" aria-label="放大（沉浸阅读）">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -143,12 +157,6 @@
         <div id="pdf-toolbar" class="pdf-toolbar">
           <span id="pdf-pagecount" class="pdf-pagecount" aria-live="polite"></span>
           <button id="pdf-fit" class="btn btn-ghost pdf-btn" type="button" aria-pressed="true">适应宽度</button>
-          <button id="pdf-open" class="btn btn-ghost pdf-btn" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M14 4h6v6M20 4l-8.2 8.2M18.5 13.5V19a1 1 0 01-1 1H5a1 1 0 01-1-1V6.5a1 1 0 011-1h5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span>在新标签打开</span>
-          </button>
         </div>
         <div id="pdf-pages" class="pdf-pages"></div>
       </div>
@@ -160,11 +168,10 @@
           </svg>
           <p id="office-name" class="office-name"></p>
           <p id="office-meta" class="office-meta"></p>
-          <div class="office-actions">
-            <button id="office-download" class="btn btn-primary" type="button">下载原件</button>
+          <div class="office-actions" hidden>
             <a id="office-preview" class="btn btn-ghost" href="#" hidden>查看 PDF 预览</a>
           </div>
-          <p class="office-hint">原件按原始格式加密保存，可下载或在另一台电脑同步后编辑；旁边的 PDF 为浏览预览。</p>
+          <p class="office-hint">原件按原始格式加密保存；可从右上角下载原件，或在另一台电脑同步后编辑。若已发布同名 PDF，可查看浏览预览。</p>
         </div>
       </div>
       <div id="report-loading" class="report-overlay" hidden>
